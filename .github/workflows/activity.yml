@@ -1,0 +1,160 @@
+name: Update GitHub Activity
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/activity.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: profile-activity
+  cancel-in-progress: false
+
+jobs:
+  update-activity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Generate recent activity
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          USERNAME: J4NNEY
+        run: |
+          python3 - <<'PY'
+          import os
+          import json
+          import re
+          import urllib.request
+          from pathlib import Path
+
+          username = os.environ["USERNAME"]
+          repo_self = os.environ["GITHUB_REPOSITORY"].lower()
+
+          request = urllib.request.Request(
+              f"https://api.github.com/users/{username}/events/public?per_page=100",
+              headers={
+                  "Authorization": f"Bearer {os.environ['GH_TOKEN']}",
+                  "Accept": "application/vnd.github+json",
+                  "User-Agent": "github-profile-activity"
+              }
+          )
+
+          with urllib.request.urlopen(request, timeout=30) as response:
+              events = json.load(response)
+
+          rows = []
+
+          for event in events:
+              repo = event["repo"]["name"]
+
+              if repo.lower() == repo_self:
+                  continue
+
+              if not re.fullmatch(r"[\w.-]+/[\w.-]+", repo):
+                  continue
+
+              url = f"https://github.com/{repo}"
+              kind = event["type"]
+              payload = event.get("payload") or {}
+              date = event["created_at"][:10]
+              detail = f"[{repo}]({url})"
+
+              if kind == "PushEvent":
+                  activity = "Pushed changes"
+                  sha = payload.get("head", "")
+
+                  if re.fullmatch(r"[a-fA-F0-9]{40}", sha):
+                      detail += f" · [`{sha[:7]}`]({url}/commit/{sha})"
+
+              elif kind == "PullRequestEvent":
+                  activity = "Pull request"
+                  number = payload.get("number") or (
+                      payload.get("pull_request") or {}
+                  ).get("number")
+
+                  if isinstance(number, int):
+                      detail += f" · [#{number}]({url}/pull/{number})"
+
+              elif kind == "PullRequestReviewEvent":
+                  activity = "Reviewed pull request"
+
+              elif kind == "IssuesEvent":
+                  activity = "Issue activity"
+                  number = (payload.get("issue") or {}).get("number")
+
+                  if isinstance(number, int):
+                      detail += f" · [#{number}]({url}/issues/{number})"
+
+              elif kind == "IssueCommentEvent":
+                  activity = "Commented on issue"
+
+              elif kind == "CreateEvent":
+                  activity = "Created repository, branch or tag"
+
+              elif kind == "ReleaseEvent":
+                  activity = "Published release"
+
+              elif kind == "ForkEvent":
+                  activity = "Forked repository"
+
+              elif kind == "WatchEvent":
+                  activity = "Starred repository"
+
+              else:
+                  continue
+
+              rows.append(f"| {date} | {activity} | {detail} |")
+
+              if len(rows) >= 8:
+                  break
+
+          if rows:
+              activity_text = "\n".join([
+                  "| Date (UTC) | Activity | Repository |",
+                  "| :--- | :--- | :--- |",
+                  *rows
+              ])
+          else:
+              activity_text = "No recent public activity available."
+
+          readme = Path("README.md")
+          content = readme.read_text(encoding="utf-8")
+
+          start = "<!-- ACTIVITY:START -->"
+          end = "<!-- ACTIVITY:END -->"
+
+          prefix, remaining = content.split(start, 1)
+          _, suffix = remaining.split(end, 1)
+
+          updated = (
+              prefix + start + "\n\n" +
+              activity_text + "\n\n" + end + suffix
+          )
+
+          readme.write_text(updated, encoding="utf-8")
+          PY
+
+      - name: Commit and push changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          if git diff --quiet -- README.md; then
+            echo "No activity changes."
+            exit 0
+          fi
+
+          git add README.md
+          git commit -m "chore: update GitHub activity"
+          git push
