@@ -63,9 +63,9 @@ I enjoy exploring the intersection of software development, artificial intellige
 
 <div align="center">
 
-<img width="49%" src="https://github-stats-extended.vercel.app/api?username=J4NNEY&show_icons=true&theme=tokyonight&hide_border=true" alt="GitHub statistics"/>
+<img width="100%" src="./assets/github-stats.svg" alt="GitHub statistics including visible and anonymized contributions"/>
 
-<img width="49%" src="https://github-stats-extended.vercel.app/api/top-langs/?username=J4NNEY&layout=compact&theme=tokyonight&hide_border=true" alt="Most used languages"/>
+<sub>Automatically generated from GitHub data. Private contribution counts are included when GitHub makes them available; restricted activity is not assumed to be a commit.</sub>
 
 </div>
 
@@ -73,11 +73,11 @@ I enjoy exploring the intersection of software development, artificial intellige
 
 <div align="center">
 
-<img width="100%" src="https://github-profile-summary-cards.vercel.app/api/cards/profile-details?username=J4NNEY&theme=tokyonight" alt="Contribution graph"/>
+<img width="100%" src="./assets/contribution-calendar.svg" alt="GitHub contribution calendar"/>
 
-<img width="49%" src="https://github-profile-summary-cards.vercel.app/api/cards/most-commit-language?username=J4NNEY&theme=tokyonight" alt="Languages by commits"/>
+<img width="100%" src="./assets/top-languages.svg" alt="Most used languages in accessible owned repositories"/>
 
-<img width="49%" src="https://github-profile-summary-cards.vercel.app/api/cards/productive-time?username=J4NNEY&theme=tokyonight&utcOffset=7" alt="Productive coding time"/>
+<sub>Generated every six hours. Private repository names, commit messages and source code are never published.</sub>
 
 </div>
 
