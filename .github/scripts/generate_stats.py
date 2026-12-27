@@ -153,7 +153,18 @@ def count_authored_commits():
 def esc(value):
     return html.escape(str(value), quote=True)
 
-def text(x, y, value, *, size=15, color="#B7C5E2", bold=False, anchor="start"):
+# Render cards as a quiet, GitHub-native dashboard. Keep the data layer separate.
+BG = "#0D1117"
+BORDER = "#30363D"
+FG = "#E6EDF3"
+MUTED = "#9DA7B3"
+ACCENT = "#58A6FF"
+PUBLIC = "#63788F"
+PRIVATE = "#388BFD"
+WIDTH = 820
+PAD = 24
+
+def text(x, y, value, *, size=14, color=MUTED, bold=False, anchor="start"):
     weight = ' font-weight="700"' if bold else ""
     return (
         f'<text x="{x}" y="{y}" fill="{color}" font-size="{size}"'
@@ -164,140 +175,155 @@ def rect(x, y, width, height, color, radius=0, stroke=None):
     outline = f' stroke="{stroke}"' if stroke else ""
     return f'<rect x="{x}" y="{y}" width="{width}" height="{height}" rx="{radius}" fill="{color}"{outline}/>'
 
-def svg(title, width, height, body):
+def line(x1, y1, x2, y2, color=BORDER):
+    return f'<path d="M {x1} {y1} L {x2} {y2}" stroke="{color}" stroke-width="1" fill="none"/>'
+
+def svg(title, height, body):
     return (
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}"'
-        f' viewBox="0 0 {width} {height}" role="img">'
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{WIDTH}" height="{height}"'
+        f' viewBox="0 0 {WIDTH} {height}" role="img">'
         f'<title>{esc(title)}</title>'
-        f'{rect(0.5, 0.5, width-1, height-1, "#151C30", 15, "#34415D")}'
-        '<g font-family="Segoe UI, Helvetica, Arial, sans-serif">'
+        f'{rect(0.5, 0.5, WIDTH-1, height-1, BG, 10, BORDER)}'
+        '<g font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif">'
         + "".join(body) + '</g></svg>\n'
     )
 
 def stats_card(collection, stars, scope, direct=None):
     calendar = collection["contributionCalendar"]
-    items = [
-        ("Total contributions", calendar["totalContributions"]),
-        ("Commit contributions", collection["totalCommitContributions"]),
-        ("Pull requests opened", collection["totalPullRequestContributions"]),
-        ("Issues opened", collection["totalIssueContributions"]),
-        ("PR reviews", collection["totalPullRequestReviewContributions"]),
-        ("Stars earned*", stars),
-    ]
-    parts = [
-        text(24, 36, "GitHub Statistics", size=23, color="#88A8FA", bold=True),
-        text(24, 61, scope + " | Last 12 months", size=13),
-    ]
-    for index, (label, value) in enumerate(items):
-        x = 24 + (index % 3)*261
-        y = 78 + (index//3)*84
-        parts.extend([
-            rect(x, y, 250, 74, "#1C273D", 9),
-            text(x+13, y+24, label, size=13),
-            text(x+13, y+54, f"{value:,}", size=25, color="#65D0C6", bold=True),
-        ])
     restricted = collection["restrictedContributionsCount"]
-    visibility = (
-        f"{restricted:,} restricted contributions (not broken down by type)."
-        if restricted
-        else "No restricted count returned; hidden activity may be excluded."
-    )
-    parts += [
-        text(24, 267, visibility, size=12, color="#A9B8D4"),
-        text(24, 286, "* All-time stars on accessible owned, non-fork repositories.", size=12, color="#A9B8D4"),
+    visible_commits = collection["totalCommitContributions"]
+    parts = [
+        text(PAD, 32, "Contributions", size=15, color=MUTED),
+        text(PAD, 78, f'{calendar["totalContributions"]:,}', size=42, color=FG, bold=True),
+        text(WIDTH-PAD, 32, "Last 12 months", size=12, anchor="end"),
+        line(410, 24, 410, 119),
+        text(436, 32, "Authored commits" if direct is not None else "Visible commits", size=15),
+        text(436, 78, f'{direct["total"] if direct is not None else visible_commits:,}',
+             size=42, color=FG, bold=True),
+    ]
+    if restricted:
+        parts.append(text(PAD, 105, f"{restricted:,} anonymized contributions", size=13))
+    else:
+        parts.append(text(PAD, 105, "Private activity without counts may be excluded.", size=12))
+    if direct is not None:
+        total = direct["total"]
+        parts.extend([
+            rect(436, 94, 8, 8, PUBLIC, 2),
+            text(450, 102, f'{direct["public"]:,} public', size=13, color=FG),
+            rect(607, 94, 8, 8, PRIVATE, 2),
+            text(621, 102, f'{direct["private"]:,} private', size=13, color=FG),
+            rect(436, 116, 360, 4, "#21262D", 2),
+        ])
+        if total:
+            public_width = round(360*direct["public"]/total, 2)
+            parts.append(rect(436, 116, public_width, 4, PUBLIC, 2))
+            parts.append(rect(436+public_width, 116, 360-public_width, 4, PRIVATE, 2))
+    else:
+        parts.append(text(436, 105, "Detailed commit count unavailable", size=13))
+    parts.append(line(PAD, 140, WIDTH-PAD, 140))
+
+    items = [
+        ("Pull requests", collection["totalPullRequestContributions"]),
+        ("Issues", collection["totalIssueContributions"]),
+        ("PR reviews", collection["totalPullRequestReviewContributions"]),
+        ("Stars · all time", stars),
     ]
     if direct is not None:
-        parts += [
-            text(24, 322, "Authored commits (direct repository count)", size=17, color="#88A8FA", bold=True)
-        ]
-        for i, (label, key) in enumerate([
-            ("Accessible total", "total"), ("Public", "public"), ("Private-only", "private")
-        ]):
-            x = 24 + i*261
-            parts.extend([
-                rect(x, 336, 250, 68, "#1C273D", 9),
-                text(x+13, 358, label, size=13),
-                text(x+13, 387, f"{direct[key]:,}", size=24, color="#65D0C6", bold=True),
-            ])
-        note = "Unique authored commits • default branches • accessible non-fork repos • last 365 days."
-        parts.append(text(24, 424, note, size=12, color="#A9B8D4"))
-        if direct["skipped"]:
-            note2 = f'Partial result: {direct["skipped"]} repositories could not be read; this is not the contribution graph total.'
-        else:
-            note2 = "Separate metric from the contribution graph; repositories outside token access are excluded."
-        parts.append(text(24, 443, note2, size=12, color="#A9B8D4"))
-        return svg("GitHub Statistics", 820, 461, parts)
-    return svg("GitHub Statistics", 820, 304, parts)
+        items.insert(0, ("Visible commits", visible_commits))
+    column = (WIDTH-2*PAD)/len(items)
+    for i, (label, value) in enumerate(items):
+        x = PAD + i*column
+        parts.extend([
+            text(x, 164, label, size=13),
+            text(x, 194, f"{value:,}", size=24, color=FG, bold=True),
+        ])
+    height = 216
+    if direct is not None and direct["skipped"]:
+        parts.append(text(PAD, 220, f'{direct["skipped"]} repositories could not be read; authored counts are partial.', size=12))
+        height += 28
+    if scope == "Public visibility":
+        height += 26
+        parts.append(text(PAD, height-14, "Public view only; private counts depend on profile visibility.", size=11))
+    return svg("GitHub activity summary", height, parts)
 
 def graph_card(collection, scope):
     calendar = collection["contributionCalendar"]
     weeks = calendar["weeks"]
-    maxcount = max(
-        (d["contributionCount"] for w in weeks for d in w["contributionDays"]),
-        default=0,
+    active = sorted(
+        d["contributionCount"]
+        for w in weeks for d in w["contributionDays"]
+        if d["contributionCount"] > 0
     )
-    parts = [
-        text(24, 34, "Contribution Calendar", size=23, color="#88A8FA", bold=True),
-        text(24, 57, f'{calendar["totalContributions"]:,} contributions | {scope}', size=13),
-    ]
-    step = min(14, 755 / max(1, len(weeks)))
-    cell = round(step - 2, 2)
-    palette = ["#253047", "#164B65", "#176D87", "#269DB1", "#65D0C6"]
-    prior_month = None
+    # Quartiles across active days create readable contrast without changing counts.
+    thresholds = [active[(len(active)-1)*q//4] for q in (1, 2, 3)] if active else [0, 0, 0]
+    palette = ["#21262D", "#0E4429", "#006D32", "#26A641", "#3FB950"]
+    parts = [text(PAD, 29, "Contribution calendar", size=16, color=FG, bold=True)]
+    if not weeks:
+        parts.append(text(PAD, 57, "No contribution calendar available."))
+        return svg("Contribution calendar", 80, parts)
+    x0, y0 = 56, 65
+    step = min(14.0, (WIDTH-PAD-x0)/max(1, len(weeks)))
+    cell = round(step-2, 2)
+    last_label_x = -100
     for i, week in enumerate(weeks):
         entries = week["contributionDays"]
-        if not entries:
-            continue
-        first = dt.date.fromisoformat(entries[0]["date"])
-        x = 44 + round(i*step, 2)
-        if prior_month != first.month:
-            if i + 2 < len(weeks) or i == 0:
-                parts.append(text(x, 85, first.strftime("%b"), size=10))
-            prior_month = first.month
+        x = x0 + round(i*step, 2)
+        month_start = next(
+            (dt.date.fromisoformat(d["date"]) for d in entries if d["date"].endswith("-01")),
+            None,
+        )
+        if month_start is not None and x-last_label_x >= 35 and x+28 <= WIDTH-PAD:
+            parts.append(text(x, 53, month_start.strftime("%b"), size=11))
+            last_label_x = x
         for day in entries:
             count = day["contributionCount"]
-            level = 0 if count == 0 else min(4, max(1, (4*count+maxcount-1)//max(1,maxcount)))
-            y = 94 + (day["weekday"] * 14)
+            level = 0 if count == 0 else 1+sum(count > threshold for threshold in thresholds)
+            y = y0 + day["weekday"]*14
             parts.append(rect(x, y, cell, 12, palette[level], 2))
-    for label, weekday in [("M", 1), ("W", 3), ("F", 5)]:
-        parts.append(text(24, 103+14*weekday, label, size=10))
-    parts.append(text(650, 211, "Less", size=11))
+    for label, weekday in [("Mon", 1), ("Wed", 3), ("Fri", 5)]:
+        parts.append(text(PAD, y0+9+14*weekday, label, size=10))
+    legend_x = 650
+    parts.append(text(legend_x-8, 187, "Less", size=11, anchor="end"))
     for i, color in enumerate(palette):
-        parts.append(rect(680+i*15, 200, 12, 12, color, 2))
-    parts.append(text(758, 211, "More", size=11))
-    return svg("Contribution Calendar", 820, 230, parts)
+        parts.append(rect(legend_x+i*15, 177, 12, 12, color, 2))
+    parts.append(text(legend_x+83, 187, "More", size=11))
+    return svg("Contribution calendar", 204, parts)
 
 def language_card(languages, colors, scope):
-    parts = [
-        text(24, 34, "Top Languages", size=23, color="#88A8FA", bold=True),
-        text(24, 57, "Code bytes in accessible owned non-fork repositories | " + scope, size=13),
-    ]
     total = sum(languages.values())
     if not total:
-        parts.append(text(24, 95, "No language data available.", size=15))
-        return svg("Top Languages", 820, 118, parts)
+        return svg("Top languages", 76, [text(PAD, 43, "No language data available.")])
     top = languages.most_common(5)
-    other = total - sum(n for _, n in top)
+    other = total-sum(n for _, n in top)
     if other:
-        top.append(("Other", other))
-    x = 24
+        top.append(("Other languages", other))
+
+    bar_width = WIDTH-2*PAD
+    x = PAD
+    parts = [
+        f'<defs><clipPath id="language-bar"><rect x="{PAD}" y="24" width="{bar_width}" height="10" rx="5"/></clipPath></defs>',
+        '<g clip-path="url(#language-bar)">',
+    ]
+    legend = []
     for i, (name, value) in enumerate(top):
-        color = colors.get(name, "#7487AF")
+        color = colors.get(name, "#768390")
         if not re.fullmatch(r"#[0-9a-fA-F]{6}", color):
-            color = "#7487AF"
-        width = (796-x) if i == len(top)-1 else round(772*value/total, 2)
-        parts.append(rect(x, 76, max(0, width), 13, color, 3))
+            color = "#768390"
+        width = (WIDTH-PAD-x) if i == len(top)-1 else round(bar_width*value/total, 2)
+        parts.append(rect(x, 24, max(0, width), 10, color))
         x += width
-        col = i % 2
-        row = i // 2
-        lx = 24 + 390*col
-        ly = 117 + 25*row
-        parts.extend([
-            rect(lx, ly-10, 10, 10, color, 3),
-            text(lx+18, ly, name[:30], size=14),
-            text(lx+350, ly, f"{100*value/total:.1f}%", size=14, anchor="end"),
+        col, row = i%2, i//2
+        lx = PAD + 397*col
+        ly = 65 + 26*row
+        legend.extend([
+            rect(lx, ly-9, 9, 9, color, 2),
+            text(lx+17, ly, name[:30], size=14, color=FG),
+            text(lx+351, ly, f"{100*value/total:.1f}%", size=14, anchor="end"),
         ])
-    return svg("Top Languages", 820, 140+25*((len(top)-1)//2), parts)
+    parts.append('</g>')
+    parts.extend(legend)
+    height = 89+26*((len(top)-1)//2)
+    return svg("Top languages", height, parts)
 
 def main():
     if PRIVATE_TOKEN:
