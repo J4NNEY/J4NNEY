@@ -214,7 +214,8 @@ def main():
         viewer = gql("query { viewer { login } }")["viewer"]["login"]
         if viewer.casefold() != USERNAME.casefold():
             raise RuntimeError("PROFILE_STATS_TOKEN must belong to J4NNEY.")
-    scope = "Authorized visibility" if PRIVATE_TOKEN else "Public visibility"
+    scope = "Authenticated visibility" if PRIVATE_TOKEN else "Public visibility"
+    print("GitHub API mode: profile token (identity verified)." if PRIVATE_TOKEN else "GitHub API mode: public visibility.")
     collection = gql(CONTRIBUTIONS, {"login": USERNAME})["user"]["contributionsCollection"]
     stars, languages, colors, cursor = 0, collections.Counter(), {}, None
     while True:
