@@ -59,27 +59,19 @@ I enjoy exploring the intersection of software development, artificial intellige
 | SaaS Development | Building practical and scalable digital products |
 | UI/UX Design | User-centered digital experiences |
 
-## GitHub Statistics
+## GitHub activity
 
-<div align="center">
+![GitHub activity summary](./assets/github-stats.svg)
 
-<img width="100%" src="./assets/github-stats.svg" alt="GitHub statistics including visible and anonymized contributions"/>
+![Contribution calendar](./assets/contribution-calendar.svg)
 
-<sub>Automatically generated from GitHub data. Private contribution counts are included when GitHub makes them available; restricted activity is not assumed to be a commit.</sub>
+<sub>Authored commits are counted on default branches of accessible non-fork repositories. GitHub's contribution total also includes anonymized activity.</sub>
 
-</div>
+## Languages
 
-## Contribution Overview
+![Language breakdown](./assets/top-languages.svg)
 
-<div align="center">
-
-<img width="100%" src="./assets/contribution-calendar.svg" alt="GitHub contribution calendar"/>
-
-<img width="100%" src="./assets/top-languages.svg" alt="Most used languages in accessible owned repositories"/>
-
-<sub>Generated every six hours. Private repository names, commit messages and source code are never published.</sub>
-
-</div>
+<sub>By code size in the non-fork repositories I own and can access.</sub>
 
 ## Recent GitHub Activity
 
