@@ -1,0 +1,46 @@
+name: Update Profile Statistics
+
+on:
+  schedule:
+    - cron: "37 */6 * * *"
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/profile-stats.yml"
+      - ".github/scripts/generate_stats.py"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: profile-stats
+  cancel-in-progress: false
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Generate aggregate statistics
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PROFILE_STATS_TOKEN: ${{ secrets.PROFILE_STATS_TOKEN }}
+        run: python3 .github/scripts/generate_stats.py
+
+      - name: Publish SVG cards
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/github-stats.svg assets/contribution-calendar.svg assets/top-languages.svg
+          if git diff --cached --quiet; then
+            echo "Statistics unchanged."
+            exit 0
+          fi
+          git commit -m "chore: update aggregate profile statistics"
+          git pull --rebase origin main
+          git push
