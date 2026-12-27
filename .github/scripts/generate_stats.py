@@ -11,6 +11,7 @@ import os
 import re
 import urllib.error
 import urllib.request
+import urllib.parse
 from pathlib import Path
 
 API = "https://api.github.com/graphql"
@@ -81,6 +82,74 @@ def gql(query, variables=None):
         raise RuntimeError("GitHub GraphQL failed: " + detail)
     return result["data"]
 
+
+class RestError(Exception):
+    def __init__(self, status):
+        self.status = status
+        super().__init__(f"GitHub REST returned HTTP {status}")
+
+def rest_pages(path, params):
+    """Paginate GitHub API responses without logging names or response bodies."""
+    for page in range(1, 1001):
+        query = urllib.parse.urlencode({**params, "per_page": 100, "page": page})
+        req = urllib.request.Request(
+            "https://api.github.com" + path + "?" + query,
+            headers={
+                "Authorization": "Bearer " + TOKEN,
+                "Accept": "application/vnd.github+json",
+                "User-Agent": "J4NNEY-profile-stats",
+            },
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=30) as response:
+                records = json.load(response)
+        except urllib.error.HTTPError as error:
+            raise RestError(error.code) from None
+        if not isinstance(records, list):
+            raise RuntimeError("Unexpected GitHub REST response.")
+        yield from records
+        if len(records) < 100:
+            return
+    raise RuntimeError("GitHub REST pagination limit reached.")
+
+def count_authored_commits():
+    """Count unique author-filtered default-branch commits in accessible repos."""
+    since = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=365)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    public_shas, private_shas = set(), set()
+    skipped = 0
+    repositories = rest_pages("/user/repos", {
+        "visibility": "all",
+        "affiliation": "owner,collaborator,organization_member"
+    })
+    for repo in repositories:
+        if repo.get("fork"):
+            continue
+        owner, name = repo["full_name"].split("/", 1)
+        path = "/repos/" + urllib.parse.quote(owner, safe="") + "/" + urllib.parse.quote(name, safe="") + "/commits"
+        shas = set()
+        try:
+            for commit in rest_pages(path, {"author": USERNAME, "since": since}):
+                sha = commit.get("sha", "")
+                author = commit.get("author") or {}
+                if author.get("login", "").casefold() == USERNAME.casefold() and re.fullmatch(r"[0-9a-fA-F]{40}", sha):
+                    shas.add(sha)
+        except RestError as error:
+            if error.status == 409:
+                continue  # Empty repository
+            if error.status in (403, 404, 451):
+                skipped += 1
+                continue
+            raise
+        (private_shas if repo.get("private") else public_shas).update(shas)
+    # A shared SHA is counted once; it is public if present in a public repository.
+    private_only = private_shas - public_shas
+    return {
+        "total": len(public_shas | private_shas),
+        "public": len(public_shas),
+        "private": len(private_only),
+        "skipped": skipped,
+    }
+
 def esc(value):
     return html.escape(str(value), quote=True)
 
@@ -105,7 +174,7 @@ def svg(title, width, height, body):
         + "".join(body) + '</g></svg>\n'
     )
 
-def stats_card(collection, stars, scope):
+def stats_card(collection, stars, scope, direct=None):
     calendar = collection["contributionCalendar"]
     items = [
         ("Total contributions", calendar["totalContributions"]),
@@ -137,6 +206,27 @@ def stats_card(collection, stars, scope):
         text(24, 267, visibility, size=12, color="#A9B8D4"),
         text(24, 286, "* All-time stars on accessible owned, non-fork repositories.", size=12, color="#A9B8D4"),
     ]
+    if direct is not None:
+        parts += [
+            text(24, 322, "Authored commits (direct repository count)", size=17, color="#88A8FA", bold=True)
+        ]
+        for i, (label, key) in enumerate([
+            ("Accessible total", "total"), ("Public", "public"), ("Private-only", "private")
+        ]):
+            x = 24 + i*261
+            parts.extend([
+                rect(x, 336, 250, 68, "#1C273D", 9),
+                text(x+13, 358, label, size=13),
+                text(x+13, 387, f"{direct[key]:,}", size=24, color="#65D0C6", bold=True),
+            ])
+        note = "Unique authored commits • default branches • accessible non-fork repos • last 365 days."
+        parts.append(text(24, 424, note, size=12, color="#A9B8D4"))
+        if direct["skipped"]:
+            note2 = f'Partial result: {direct["skipped"]} repositories could not be read; this is not the contribution graph total.'
+        else:
+            note2 = "Separate metric from the contribution graph; repositories outside token access are excluded."
+        parts.append(text(24, 443, note2, size=12, color="#A9B8D4"))
+        return svg("GitHub Statistics", 820, 461, parts)
     return svg("GitHub Statistics", 820, 304, parts)
 
 def graph_card(collection, scope):
@@ -229,9 +319,16 @@ def main():
         if not page["pageInfo"]["hasNextPage"]:
             break
         cursor = page["pageInfo"]["endCursor"]
+    direct = None
+    if PRIVATE_TOKEN:
+        try:
+            direct = count_authored_commits()
+            print("Direct authored commit aggregation completed.")
+        except (RestError, RuntimeError, urllib.error.URLError, TimeoutError):
+            print("Direct authored commit aggregation unavailable; contribution statistics retained.")
     OUT.mkdir(exist_ok=True)
     cards = {
-        "github-stats.svg": stats_card(collection, stars, scope),
+        "github-stats.svg": stats_card(collection, stars, scope, direct),
         "contribution-calendar.svg": graph_card(collection, scope),
         "top-languages.svg": language_card(languages, colors, scope),
     }
