@@ -79,6 +79,7 @@ I enjoy exploring the intersection of software development, artificial intellige
 
 | Date (UTC) | Activity | Repository |
 | :--- | :--- | :--- |
+| 2026-12-28 | Starred repository | [0x4m4/hexstrike-ai](https://github.com/0x4m4/hexstrike-ai) |
 | 2026-12-21 | Starred repository | [InukaAsith/TwinDesk](https://github.com/InukaAsith/TwinDesk) |
 | 2026-12-20 | Starred repository | [HKUDS/Vibe-Trading](https://github.com/HKUDS/Vibe-Trading) |
 | 2026-12-20 | Starred repository | [Leonxlnx/cinetic](https://github.com/Leonxlnx/cinetic) |
